@@ -80,14 +80,13 @@ jobs:
           if "$BT/apksigner" verify --print-certs "$APK" | grep -q 'DEBUG'; then exit 1; fi
           ci/check_permissions.sh "$BT/aapt" "$APK"
           cp "$APK" "simak-v${VER}.apk"
-          sha256sum "simak-v${VER}.apk" | tee "simak-v${VER}.apk.sha256"
+          sha256sum "simak-v${VER}.apk"   # logged only; no sidecar asset, GitHub's asset digest is the checksum
       - name: Upload candidate APK for the byte check
         uses: actions/upload-artifact@v4
         with:
           name: candidate-apk
           path: |
             simak-v${{ steps.v.outputs.version }}.apk
-            simak-v${{ steps.v.outputs.version }}.apk.sha256
           retention-days: 1
 
   candidate-bytes:
@@ -118,16 +117,16 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           VER="${{ needs.release.outputs.version }}"
-          cp "dist/simak-v${VER}.apk" "dist/simak-v${VER}.apk.sha256" .
+          cp "dist/simak-v${VER}.apk" .
           cat > notes.md <<NOTES
           simak ${VER}: the IDSW 2026 companion. The full two-day agenda with day switching, stars for the sessions you care about, per-session notes, and optional reminders that alert 10 minutes before a session. The Guide tab explains the themes and suggests what to listen for. A "speakers you may know" check compares speaker names with your contacts on the phone - contact names never leave the device.
 
           Fully offline: the agenda is built in, there is no account and no network code. Reminders use exact alarms only; no polling, no background services.
 
           Signed with the simak key (certificate SHA-256 ${EXPECTED_CERT_SHA256}).
-          SHA-256 of the APK is in the attached .sha256 file.
+          GitHub shows the APK's SHA-256 on the release asset.
           NOTES
-          gh release create "v${VER}" "simak-v${VER}.apk" "simak-v${VER}.apk.sha256" \
+          gh release create "v${VER}" "simak-v${VER}.apk" \
             --title "simak ${VER}" --notes-file notes.md --prerelease --target "${GITHUB_SHA}"
 
   verify:
