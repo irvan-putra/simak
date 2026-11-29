@@ -12,11 +12,17 @@ on:
       release_tag:
         description: "Release tag whose published APK to smoke test."
         required: true
-        default: "v0.1.0"
+        default: "v0.3.4"
       base_tag:
-        description: "Optional older release to install first for upgrade-migration checks."
+        description: "Optional archived base version label; requires base_apk_url and base_apk_sha256."
         required: false
         default: ""
+      base_apk_url:
+        description: HTTPS archived base APK URL (required if base_tag is set)
+        required: false
+      base_apk_sha256:
+        description: Exact archived base APK SHA-256 (required if base_tag is set)
+        required: false
 
 permissions:
   contents: read
@@ -37,6 +43,8 @@ jobs:
         env:
           RELEASE_TAG: ${{ inputs.release_tag }}
           BASE_TAG: ${{ inputs.base_tag }}
+          FIXTURE_URL: ${{ inputs.base_apk_url }}
+          FIXTURE_SHA256: ${{ inputs.base_apk_sha256 }}
           GH_TOKEN: ${{ github.token }}
         with:
           api-level: 34

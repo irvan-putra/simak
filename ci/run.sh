@@ -15,8 +15,8 @@ AAPT=$(find "$ANDROID_HOME/build-tools" -mindepth 2 -maxdepth 2 -type f -name aa
 # pre-upgrade state and then update to the release under test
 if [ -n "${BASE_TAG:-}" ]; then
   mkdir -p /tmp/base
-  gh release download "$BASE_TAG" --repo "$GITHUB_REPOSITORY" --dir /tmp/base --pattern '*.apk' --clobber
-  adb install -r /tmp/base/simak-v*.apk
+  python3 ci/fetch_archived_apk.py /tmp/base/simak-base.apk
+  adb install -r /tmp/base/simak-base.apk
 else
   adb install -r "$APK"
 fi
