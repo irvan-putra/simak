@@ -67,6 +67,10 @@ Both are committed; CI fails if either drifts from `schedule.json`.
 - `ci/check_permissions.sh` fails the release if the APK requests anything
   beyond the five declared permissions.
 
+## Roadmap (not built)
+
+- **Running-agenda pill (idea).** Even though IDSW 2026 is over, simak could show the session running now as a status-bar pill (an Android 16 Live Update, degrading to a normal notification below Android 16) for other events, paired with a demo mode that loads a past or fictional agenda so the companion can be shown any time. From the [Continue Reading pill](https://vanipy.com/kaji/continue-reading-pill/) note. Nothing built.
+
 ## Design rules
 
 - Everything the app needs is on the phone; nothing is uploaded.
