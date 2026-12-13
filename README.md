@@ -7,6 +7,8 @@ topics, stars for the sessions you care about, your own notes, and optional
 reminders. The event has passed; simak keeps working fully offline as its
 archive.
 
+The roadmap is the [Roadmap (not built)](#roadmap-not-built): one line per item, each pointing at its issue.
+
 It comes in two shapes from one source of truth (`schedule.json`):
 
 - **Android app** (`app/`, package `com.vanipy.simak`) - fully offline. The
