@@ -7,8 +7,6 @@ topics, stars for the sessions you care about, your own notes, and optional
 reminders. The event has passed; simak keeps working fully offline as its
 archive.
 
-The roadmap is the [Roadmap (not built)](#roadmap-not-built): one line per item, each pointing at its issue.
-
 It comes in two shapes from one source of truth (`schedule.json`):
 
 - **Android app** (`app/`, package `com.vanipy.simak`) - fully offline. The
@@ -26,6 +24,8 @@ It comes in two shapes from one source of truth (`schedule.json`):
 AGPL-3.0. Direct APK download is on the
 [releases page](https://github.com/irvan-putra/simak/releases); each release
 is signed with the simak key and ships its SHA-256 next to the APK.
+
+The roadmap is the [Roadmap (not built)](#roadmap-not-built): one line per item, each pointing at its issue.
 
 ## Honest limits
 
