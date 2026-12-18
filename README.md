@@ -43,6 +43,10 @@ The roadmap is the [Roadmap (not built)](#roadmap-not-built): one line per item,
   power use on a given phone has not been measured.
 - The contacts check reads display names only, after you grant the
   permission; denying it keeps everything else working.
+- The event site publishes no abstracts for most sessions, so nothing beyond
+  the published titles and speaker affiliations is claimed here. Sponsor
+  sessions are labeled as the site labels them. No speaker or organizer was
+  contacted.
 
 ## Data flow
 
