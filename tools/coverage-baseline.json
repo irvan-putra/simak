@@ -1,0 +1,54 @@
+{
+ "totals": {
+  "instructions": 2908,
+  "branches": 204,
+  "functions": 61,
+  "lines": 426
+ },
+ "files": {
+  "instructions": {
+   "com/vanipy/simak/BootReceiver.java": 11,
+   "com/vanipy/simak/ContactsMatch.java": 298,
+   "com/vanipy/simak/MainActivity.java": 1058,
+   "com/vanipy/simak/NameMatch.java": 362,
+   "com/vanipy/simak/Prefs.java": 109,
+   "com/vanipy/simak/ReminderReceiver.java": 92,
+   "com/vanipy/simak/Reminders.java": 200,
+   "com/vanipy/simak/ScheduleData.java": 699,
+   "com/vanipy/simak/Ui.java": 79
+  },
+  "branches": {
+   "com/vanipy/simak/BootReceiver.java": 2,
+   "com/vanipy/simak/ContactsMatch.java": 38,
+   "com/vanipy/simak/MainActivity.java": 78,
+   "com/vanipy/simak/NameMatch.java": 48,
+   "com/vanipy/simak/Prefs.java": 4,
+   "com/vanipy/simak/ReminderReceiver.java": 6,
+   "com/vanipy/simak/Reminders.java": 16,
+   "com/vanipy/simak/ScheduleData.java": 8,
+   "com/vanipy/simak/Ui.java": 4
+  },
+  "functions": {
+   "com/vanipy/simak/BootReceiver.java": 2,
+   "com/vanipy/simak/ContactsMatch.java": 5,
+   "com/vanipy/simak/MainActivity.java": 20,
+   "com/vanipy/simak/NameMatch.java": 6,
+   "com/vanipy/simak/Prefs.java": 9,
+   "com/vanipy/simak/ReminderReceiver.java": 2,
+   "com/vanipy/simak/Reminders.java": 7,
+   "com/vanipy/simak/ScheduleData.java": 5,
+   "com/vanipy/simak/Ui.java": 5
+  },
+  "lines": {
+   "com/vanipy/simak/BootReceiver.java": 4,
+   "com/vanipy/simak/ContactsMatch.java": 52,
+   "com/vanipy/simak/MainActivity.java": 210,
+   "com/vanipy/simak/NameMatch.java": 54,
+   "com/vanipy/simak/Prefs.java": 16,
+   "com/vanipy/simak/ReminderReceiver.java": 19,
+   "com/vanipy/simak/Reminders.java": 39,
+   "com/vanipy/simak/ScheduleData.java": 18,
+   "com/vanipy/simak/Ui.java": 14
+  }
+ }
+}

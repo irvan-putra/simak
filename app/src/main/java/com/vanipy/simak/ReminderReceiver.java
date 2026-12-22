@@ -7,7 +7,6 @@ import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
-import android.os.Build;
 
 /** Fires one notification for a session reminder, then goes back to sleep. */
 public class ReminderReceiver extends BroadcastReceiver {
@@ -25,16 +24,12 @@ public class ReminderReceiver extends BroadcastReceiver {
         if (id == null || title == null) return;
 
         NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
-        if (Build.VERSION.SDK_INT >= 26) {
-            nm.createNotificationChannel(new NotificationChannel(
-                    CHANNEL, "Session reminders", NotificationManager.IMPORTANCE_HIGH));
-        }
+        nm.createNotificationChannel(new NotificationChannel(
+                CHANNEL, "Session reminders", NotificationManager.IMPORTANCE_HIGH));
         Intent open = new Intent(ctx, MainActivity.class);
         PendingIntent tap = PendingIntent.getActivity(ctx, id.hashCode(), open,
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        Notification.Builder b = Build.VERSION.SDK_INT >= 26
-                ? new Notification.Builder(ctx, CHANNEL)
-                : new Notification.Builder(ctx);
+        Notification.Builder b = new Notification.Builder(ctx, CHANNEL);
         b.setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
                 .setContentTitle("Starting at " + (start == null ? "soon" : start))
                 .setContentText(title)
