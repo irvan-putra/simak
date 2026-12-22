@@ -73,7 +73,7 @@ public final class ContactsMatch {
                 names = new ArrayList<>();
                 byPart.put(hit.speaker, names);
             }
-            if (!names.contains(hit.contact)) names.add(hit.contact);
+            names.add(hit.contact);  // find() pairs each speaker with a contact once
         }
         // Agenda cards render the raw speaker field, so join normalized
         // parts back to it: org-suffixed and multi-speaker cards highlight

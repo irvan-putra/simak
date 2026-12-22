@@ -89,8 +89,7 @@ public class MainActivity extends Activity {
         // Highlight possible contact matches on the agenda when contacts
         // access was already granted from the guide check. Never asks here;
         // names stay on the phone and matches stay hints, not proof.
-        if (Build.VERSION.SDK_INT < 23
-                || checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
+        if (checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
             contactMatches = ContactsMatch.matchedBySpeaker(this);
         } else {
             contactMatches = Collections.emptyMap();
@@ -117,7 +116,8 @@ public class MainActivity extends Activity {
 
     private View sessionCard(ScheduleData.Session s) {
         List<String> matchedNames = s.speaker.isEmpty() ? null : contactMatches.get(s.speaker);
-        boolean contactMatch = matchedNames != null && !matchedNames.isEmpty();
+        // matchedBySpeaker only stores speakers it found at least one name for
+        boolean contactMatch = matchedNames != null;
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(Ui.card(this, contactMatch));
@@ -262,8 +262,7 @@ public class MainActivity extends Activity {
     }
 
     private void checkContacts() {
-        if (Build.VERSION.SDK_INT >= 23
-                && checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+        if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.READ_CONTACTS}, REQ_CONTACTS);
             return;
         }

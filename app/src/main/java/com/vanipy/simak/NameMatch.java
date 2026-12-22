@@ -22,7 +22,7 @@ public final class NameMatch {
         List<String> out = new ArrayList<>();
         if (norm.isEmpty()) return out;
         for (String t : norm.split(" +")) {
-            if (!t.isEmpty()) out.add(t);
+            out.add(t);
         }
         return out;
     }
