@@ -26,8 +26,8 @@ jobs:
         with:
           path: |
             ~/.gradle/caches
-            ~/.m2/repository
-          key: robolectric-${{ runner.os }}-${{ hashFiles('app/build.gradle', 'build.gradle', 'settings.gradle', 'gradle.properties') }}
+            ~/.m2/repository/org/robolectric
+          key: robolectric-${{ runner.os }}-${{ hashFiles('app/build.gradle.kts', 'build.gradle.kts', 'settings.gradle.kts', 'gradle.properties') }}
       - name: Coverage gate
         run: |
           ./gradlew --no-daemon :app:jacocoTestReport

@@ -58,6 +58,20 @@ android {
                     isIncludeNoLocationClasses = true
                     excludes = listOf("jdk.internal.*")
                 }
+                // Robolectric downloads its framework jars at test time. Prefer Google's
+                // Maven Central mirror over repo1, and use the runtime bundle for offline runs.
+                it.systemProperty("robolectric.dependency.repo.id", "central-mirror")
+                it.systemProperty(
+                    "robolectric.dependency.repo.url",
+                    "https://maven-central.storage-download.googleapis.com/maven2",
+                )
+                val bundle = project.findProperty("robolectricBundleDir") as String?
+                if (bundle != null) {
+                    it.systemProperty(
+                        "robolectric.dependency.dir",
+                        rootProject.file(bundle).absolutePath,
+                    )
+                }
             }
         }
     }
