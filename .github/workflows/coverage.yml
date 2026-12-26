@@ -32,7 +32,7 @@ jobs:
       # to take the report with it, so there was nothing to record and nothing to judge.
       - name: The JaCoCo report, whatever the tests did
         if: always()
-        run: ./gradlew --no-daemon :app:jacocoTestReport
+        run: ./gradlew --no-daemon :app:jacocoTestReport -x testDebugUnitTest
       - name: Coverage gate
         if: always()
         run: python3 tools/coverage-gate.py
