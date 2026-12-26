@@ -30,6 +30,8 @@ jobs:
           key: robolectric-${{ runner.os }}-${{ hashFiles('app/build.gradle.kts', 'build.gradle.kts', 'settings.gradle.kts', 'gradle.properties') }}
       # The report, then the gate, each judging what it found: a failing test run used
       # to take the report with it, so there was nothing to record and nothing to judge.
+      - name: Unit tests under coverage
+        run: ./gradlew --no-daemon :app:testDebugUnitTest
       - name: The JaCoCo report, whatever the tests did
         if: always()
         run: ./gradlew --no-daemon :app:jacocoTestReport -x testDebugUnitTest
