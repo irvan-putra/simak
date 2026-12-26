@@ -70,7 +70,13 @@ async function main() {
   const server = await serve(DOCS);
   const origin = `http://127.0.0.1:${server.address().port}`;
   try {
-    const result = await collect({ url: `${origin}/`, origin, settleMs: 2000, setup: drive });
+    const result = await collect({
+      url: `${origin}/`,
+      origin,
+      settleMs: 2000,
+      setup: drive,
+      workerCoverage: true,
+    });
 
     const files = [];
     for (const script of result.scripts) {
