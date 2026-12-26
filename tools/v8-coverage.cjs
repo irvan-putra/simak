@@ -143,6 +143,38 @@ async function collect({ url, setup, settleMs = 1500, origin, chromeArgs = [] })
     const coverage = await cdp.send('Profiler.takePreciseCoverage', {}, sessionId);
     await cdp.send('Profiler.stopPreciseCoverage', {}, sessionId);
 
+    // A service worker runs in its own target: its scripts are invisible to the
+    // page's session, so attach to each worker and take its coverage too.
+    const workerErrors = [];
+    const workerScripts = [];
+    const { targetInfos } = await cdp.send('Target.getTargets');
+    for (const info of targetInfos.filter((t) => t.type === 'service_worker')) {
+      try {
+        const attached = await cdp.send('Target.attachToTarget', {
+          targetId: info.targetId,
+          flatten: true,
+        });
+        const workerSession = attached.sessionId;
+        await cdp.send('Profiler.enable', {}, workerSession);
+        await cdp.send(
+          'Profiler.startPreciseCoverage',
+          { callCount: true, detailed: true },
+          workerSession
+        );
+        const workerCoverage = await cdp.send(
+          'Profiler.takePreciseCoverage',
+          {},
+          workerSession
+        );
+        workerScripts.push(...workerCoverage.result);
+        await cdp.send('Profiler.stopPreciseCoverage', {}, workerSession);
+        await cdp.send('Target.detachFromTarget', { sessionId: workerSession });
+      } catch (err) {
+        workerErrors.push(`${info.url}: ${err.message}`);
+      }
+    }
+    coverage.result.push(...workerScripts);
+
     const want = origin ? new URL(origin).origin : new URL(url).origin;
     const scripts = coverage.result.filter((entry) => {
       if (!entry.url) return false;
@@ -153,7 +185,7 @@ async function collect({ url, setup, settleMs = 1500, origin, chromeArgs = [] })
       }
     });
 
-    return { scripts, consoleErrors, chromeStderr: stderr };
+    return { scripts, consoleErrors, workerErrors, chromeStderr: stderr };
   } finally {
     try {
       if (cdp) {
