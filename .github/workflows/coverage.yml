@@ -28,10 +28,14 @@ jobs:
             ~/.gradle/caches
             ~/.m2/repository/org/robolectric
           key: robolectric-${{ runner.os }}-${{ hashFiles('app/build.gradle.kts', 'build.gradle.kts', 'settings.gradle.kts', 'gradle.properties') }}
+      # The report, then the gate, each judging what it found: a failing test run used
+      # to take the report with it, so there was nothing to record and nothing to judge.
+      - name: The JaCoCo report, whatever the tests did
+        if: always()
+        run: ./gradlew --no-daemon :app:jacocoTestReport
       - name: Coverage gate
-        run: |
-          ./gradlew --no-daemon :app:jacocoTestReport
-          python3 tools/coverage-gate.py
+        if: always()
+        run: python3 tools/coverage-gate.py
       - name: Record this run's coverage in the repository
         # The history lives where the work does: each repository with a gate writes its own
         # point in its own run, and patuh reads those public files. One point per run, keyed on
