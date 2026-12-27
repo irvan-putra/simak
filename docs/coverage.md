@@ -25,7 +25,9 @@ Read the figure per file. The total is not comparable across changes: V8 records
 the functions a page entered, so a drive that reaches one more path moves every denominator in the
 run.
 
-Current figure: **app.js 46/47, data.js 3/3, sw.js 20/20** (ranges covered/total).
+Current figure: **app.js 47/47, data.js 3/3, sw.js 20/20 - 70/70** (ranges covered/total), and the
+CI job gates it: `tools/browser-coverage-gate.py` fails unless every range the report names is
+covered, and a missing report is a failure rather than "not measured yet".
 
 ### What it drives
 
@@ -70,30 +72,20 @@ It used to carry a `swReloaded` flag with a `return` branch. A second `controlle
 page lifetime is unreachable in a browser (the first one reloads the page), so the branch could
 never be covered; removing the listener gives the same protection with nothing left to measure.
 
-### The one arm that stays at zero, and why
+### The merge rule, and why the figure is gateable at all
 
-`app.js` line 138, the `: 'guide'` arm of `tab = data.days.length ? data.days[0].id : 'guide';`,
-reads zero while both states are driven: the normal data (which takes the first day) and a deploy
-whose data has no days at all (which takes `'guide'`, draws the Guide alone and is asserted).
+V8 reports a skipped arm as its own range at zero, and when the same arm is taken in another load it
+folds the arm into the enclosing statement's range and reports no separate range. Merging by
+"highest count per range" therefore left an arm that was taken in one page state permanently at
+zero, because the run that skipped it was the only one that ever named it.
 
-It is a V8 block-coverage artefact, and the same one the old `renderDay` guard hit before the tabs
-were drawn from the data:
+The collector now credits one thing on top of that: a range reported at zero in one compilation and
+**absent from another compilation in which the same function ran**. Nothing else is credited - an
+arm skipped by every compilation that ran its function stays uncovered, and an arm whose function
+never ran stays uncovered. `tools/v8-coverage.test.cjs` proves all three cases on entries, and its
+real-browser test proves the collector still reports a function that never ran at zero.
 
-- In a compilation where the arm is **skipped**, V8 reports it as a separate range with count 0.
-- In a compilation where the arm is **taken**, V8 does not report that range at all: it merges the
-  arm into the enclosing statement's range, which reads 1.
-
-Merging compilations by range therefore keeps the zero from the run that skipped the arm and never
-gets a one from the run that took it. Measured on the guard that used to be here: driven with a
-`data.js` that lost Day 2, a breakpoint on the line was hit, and the function reported
-`2925-3551:2 3085-3750:1` - no separate range for the guard's body at all - while a run where the
-guard was skipped reported that body as its own range at 0.
-
-**This is why the browser figure cannot be gated at "every range covered" while the harness merges
-several page states into one report.** Any state-dependent arm has this shape: covered in the run
-that takes it, reported at zero in the run that skips it. Options, for whoever picks this up: gate
-one page state per run and report the states separately, or teach the merge that an arm reported at
-zero in one compilation and absent from a compilation that ran the same function is not evidence
-of an uncovered line. Both are changes to the figure's meaning, so neither is made here.
+Before the rule: 69/70, app.js 46/47, with `tab = data.days.length ? data.days[0].id : 'guide'`'s
+`'guide'` arm at zero. After it: 70/70, app.js 47/47.
 
 The harness runs in CI: `.github/workflows/browser-coverage.yml`.

@@ -116,39 +116,85 @@ function connect(wsUrl) {
   };
 }
 
-// One entry per script URL, its ranges merged by offset with the highest count any
-// compilation recorded: a range is covered if it ever ran, in any load of the page.
+// One entry per script URL, its ranges merged by offset across every compilation the drive
+// produced.
+//
+// A range counts as covered if any compilation ran it. On top of that, a range reported at zero in
+// one compilation and absent from another compilation in which the same function ran is covered:
+// V8 reports a skipped arm as its own range at zero and, when the same arm is taken, folds it into
+// the enclosing statement's range and does not report it separately. Without this rule an arm taken
+// in one page state and skipped in another could never be covered at all.
+//
+// Nothing else is credited. An arm reported at zero where every compilation that ran the function
+// also reported it at zero stays uncovered, and an arm whose function never ran stays uncovered.
 function mergeEntries(entries) {
   const byUrl = new Map();
-  for (const entry of entries) {
-    if (!entry || !entry.url) continue;
+  entries.forEach((entry, index) => {
+    if (!entry || !entry.url) return;
     let merged = byUrl.get(entry.url);
     if (!merged) {
-      merged = { url: entry.url, scriptId: entry.scriptId, functions: [] };
+      merged = { url: entry.url, scriptId: entry.scriptId, functions: new Map() };
       byUrl.set(entry.url, merged);
     }
     for (const fn of entry.functions || []) {
-      const key = (f) => `${f.functionName}@${f.ranges.length ? f.ranges[0].startOffset : -1}`;
-      let target = merged.functions.find((f) => key(f) === key(fn));
+      const fnKey = `${fn.functionName}@${fn.ranges.length ? fn.ranges[0].startOffset : -1}`;
+      let target = merged.functions.get(fnKey);
       if (!target) {
-        target = { functionName: fn.functionName, isBlockCoverage: fn.isBlockCoverage, ranges: [] };
-        merged.functions.push(target);
+        target = {
+          functionName: fn.functionName,
+          isBlockCoverage: fn.isBlockCoverage,
+          ranges: new Map(),
+          ranIn: new Set(),
+        };
+        merged.functions.set(fnKey, target);
       }
+      if (fn.ranges.length && fn.ranges[0].count > 0) target.ranIn.add(index);
       for (const range of fn.ranges) {
-        const seen = target.ranges.find(
-          (r) => r.startOffset === range.startOffset && r.endOffset === range.endOffset
-        );
-        if (seen) seen.count = Math.max(seen.count, range.count);
-        else
-          target.ranges.push({
+        const rangeKey = `${range.startOffset}:${range.endOffset}`;
+        const seen = target.ranges.get(rangeKey);
+        if (seen) {
+          seen.count = Math.max(seen.count, range.count);
+          seen.reportedIn.add(index);
+        } else {
+          target.ranges.set(rangeKey, {
             startOffset: range.startOffset,
             endOffset: range.endOffset,
             count: range.count,
+            reportedIn: new Set([index]),
           });
+        }
       }
     }
+  });
+
+  const out = [];
+  for (const merged of byUrl.values()) {
+    const functions = [];
+    for (const fn of merged.functions.values()) {
+      for (const range of fn.ranges.values()) {
+        if (range.count > 0) continue;
+        for (const ranIndex of fn.ranIn) {
+          if (!range.reportedIn.has(ranIndex)) {
+            // The function ran in a compilation that did not report this range at all: the arm was
+            // taken there and V8 folded it into the enclosing range.
+            range.count = 1;
+            break;
+          }
+        }
+      }
+      functions.push({
+        functionName: fn.functionName,
+        isBlockCoverage: fn.isBlockCoverage,
+        ranges: [...fn.ranges.values()].map((r) => ({
+          startOffset: r.startOffset,
+          endOffset: r.endOffset,
+          count: r.count,
+        })),
+      });
+    }
+    out.push({ url: merged.url, scriptId: merged.scriptId, functions });
   }
-  return [...byUrl.values()];
+  return out;
 }
 
 async function collect({
@@ -325,4 +371,4 @@ async function collect({
   }
 }
 
-module.exports = { collect };
+module.exports = { collect, mergeEntries };

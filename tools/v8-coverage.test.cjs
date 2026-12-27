@@ -75,3 +75,47 @@ test('a real browser reports which functions ran', { skip: !CHROME }, async () =
     server.close();
   }
 });
+
+// The merge rule, tested on entries rather than on a browser: V8 reports a skipped arm as its own
+// range at zero and, when the same arm is taken, folds it into the enclosing statement's range and
+// reports no separate range. A browser is not needed to prove what the merge does with that, and a
+// fixture that does not produce block ranges would prove nothing.
+const { mergeEntries } = require('./v8-coverage.cjs');
+
+const FN = (name, ranges) => ({ functionName: name, isBlockCoverage: true, ranges });
+const R = (startOffset, endOffset, count) => ({ startOffset, endOffset, count });
+
+test('an arm absent from a compilation that ran its function is credited', () => {
+  const merged = mergeEntries([
+    { url: 'a.js', scriptId: '1', functions: [FN('pick', [R(0, 50, 1), R(10, 20, 0), R(20, 50, 1)])] },
+    { url: 'a.js', scriptId: '2', functions: [FN('pick', [R(0, 50, 1), R(20, 50, 1)])] },
+  ]);
+  const arm = merged[0].functions[0].ranges.find((r) => r.startOffset === 10);
+  assert.equal(arm.count, 1, 'the arm the second compilation took must be credited');
+});
+
+test('an arm reported at zero by every compilation that ran its function stays uncovered', () => {
+  const merged = mergeEntries([
+    { url: 'a.js', scriptId: '1', functions: [FN('pick', [R(0, 50, 1), R(10, 20, 0), R(20, 50, 1)])] },
+    { url: 'a.js', scriptId: '2', functions: [FN('pick', [R(0, 50, 1), R(10, 20, 0), R(20, 50, 1)])] },
+  ]);
+  const arm = merged[0].functions[0].ranges.find((r) => r.startOffset === 10);
+  assert.equal(arm.count, 0, 'an arm skipped in every compilation is not covered');
+});
+
+test('an arm whose function never ran stays uncovered', () => {
+  const merged = mergeEntries([
+    { url: 'a.js', scriptId: '1', functions: [FN('unused', [R(0, 50, 0), R(10, 20, 0)])] },
+    { url: 'a.js', scriptId: '2', functions: [FN('unused', [R(0, 50, 0)])] },
+  ]);
+  const arm = merged[0].functions[0].ranges.find((r) => r.startOffset === 10);
+  assert.equal(arm.count, 0, 'nothing ran, so nothing is credited');
+});
+
+test('a range covered in any compilation keeps its count', () => {
+  const merged = mergeEntries([
+    { url: 'a.js', scriptId: '1', functions: [FN('run', [R(0, 9, 0)])] },
+    { url: 'a.js', scriptId: '2', functions: [FN('run', [R(0, 9, 3)])] },
+  ]);
+  assert.equal(merged[0].functions[0].ranges[0].count, 3);
+});
