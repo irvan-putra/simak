@@ -16,8 +16,11 @@
 // script at all. Those last two are the worker's and the page's failure
 // guards, and without a broken deploy to serve they never run.
 //
-// One line has no route from the UI at all: app.js's `if (!day) return`, which
-// needs a tab whose id names no day, and the tabs are fixed in index.html.
+// A reload throws away the compilation that ran before it, so the drive takes a
+// coverage snapshot between phases (the collector merges them by range). The one
+// reload the page does by itself - the controllerchange handler reloading once a
+// new worker takes control - is caught by a breakpoint on that line, so the handler
+// is measured while it still exists and the page then reloads for real.
 //
 // Usage: node tools/browser-coverage.cjs [--out coverage-browser.json]
 'use strict';
@@ -41,11 +44,26 @@ const TYPES = {
 
 // A broken deploy, set by the drive for the next pass and cleared again: an asset the
 // precache cannot fetch, or no worker script at all.
-const faults = { failPrecache: null, failWorkerScript: false };
+const faults = { failPrecache: null, failWorkerScript: false, dataWithoutDay2: false };
+
+// The deployed data as it would be if a day had gone missing from it while the tabs
+// still offered it: the page's guard for a tab that names no day is real code, and
+// this is the deploy that reaches it.
+function dataWithoutDay2() {
+  const window = {};
+  new Function('window', fs.readFileSync(path.join(DOCS, 'data.js'), 'utf8'))(window);
+  const data = window.SIMAK_DATA;
+  data.days = data.days.filter((day) => day.id !== 'day2');
+  return 'window.SIMAK_DATA = ' + JSON.stringify(data) + ';';
+}
 
 function serve(dir) {
   const server = http.createServer((req, res) => {
     const url = decodeURIComponent(req.url.split('?')[0]);
+    if (faults.dataWithoutDay2 && url === '/data.js') {
+      res.setHeader('content-type', 'text/javascript');
+      return res.end(dataWithoutDay2());
+    }
     if (faults.failWorkerScript && url === '/sw.js') {
       res.statusCode = 404;
       return res.end('not found');
@@ -69,7 +87,7 @@ function serve(dir) {
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));
 }
 
-async function drive({ cdp, sessionId, sleep }) {
+async function drive({ cdp, sessionId, sleep, snapshot }) {
   const evaluate = (expression) =>
     cdp
       .send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, sessionId)
@@ -84,6 +102,11 @@ async function drive({ cdp, sessionId, sleep }) {
       if (reg) await reg.unregister();
       return true;
     })()`);
+  // A worker's cache outlives its registration, and a cached data.js would answer the next load
+  // with the file the deploy no longer serves: every pass that changes what the server serves
+  // starts from no worker and no cache.
+  const clearCaches = () =>
+    evaluate(`caches.keys().then((keys) => Promise.all(keys.map((key) => caches.delete(key)))).then(() => true)`);
 
   await sleep(2000);
   // The worker the page registers has to reach "activated" before anything below asks it for a
@@ -105,11 +128,13 @@ async function drive({ cdp, sessionId, sleep }) {
     fetch('/', { method: 'POST' }).then((r) => r.status).catch(() => 'rejected'),
   ])`);
   await sleep(1000);
+  // The first load's work, including the page's own script and the worker's fetch handler, is
+  // about to be reloaded away.
+  await snapshot();
 
-  // Everything below reloads the page, and a reload throws away what the page's own scripts did
-  // before it: V8 keeps one coverage entry per script URL and it carries the last compilation's
-  // counts. So the deploy passes run first and the page's own controls run last, on the final
-  // load.
+  // Everything below reloads the page. Each pass takes a snapshot before the next reload, so the
+  // deploy passes and the page's own controls can both be measured in one run: a range counts if
+  // any compilation ran it.
 
   // A deploy: the old worker is gone and its cache is still on the device. The new worker
   // installs, its activate deletes the cache it did not make, and claiming the page fires
@@ -117,6 +142,9 @@ async function drive({ cdp, sessionId, sleep }) {
   await unregister();
   await evaluate(`caches.open('simak-v0.3.1').then(() => true)`);
   await reload(4000);
+  // The page reloaded itself here once the new worker claimed it, so this snapshot is the load
+  // that came after that reload.
+  await snapshot();
 
   // A deploy missing a precached asset: the precache fetch fails, install throws, and the worker
   // never activates.
@@ -124,23 +152,62 @@ async function drive({ cdp, sessionId, sleep }) {
   faults.failPrecache = '/style.css';
   await reload(4000);
   faults.failPrecache = null;
+  await snapshot();
 
   // And a deploy with no worker script at all: registration rejects, and the page carries on
   // without an offline cache.
   faults.failWorkerScript = true;
   await reload(3000);
   faults.failWorkerScript = false;
+  // Registration rejected on this load and the page carried on: the guard at app.js's register
+  // call ran here, and the next reload would take it away.
+  await snapshot();
+
+  // A deploy whose data lost a day the tabs still offer: Day 2 names no day, the guard in
+  // renderDay returns, and the page shows nothing rather than throwing.
+  await unregister();
+  await clearCaches();
+  faults.dataWithoutDay2 = true;
+  // No worker on this load either: a worker that claims the page reloads it, and that reload
+  // would take the guard's run with it before this pass could measure it.
+  faults.failWorkerScript = true;
+  await reload(3000);
+  const missingDay = await evaluate(`(() => {
+    if (!document.getElementById('event-line').textContent) return 'the page did not run';
+    const tab = document.querySelector('#tabs button[data-tab="day2"]');
+    if (!tab) return 'no Day 2 tab';
+    tab.click();
+    return document.getElementById('content').children.length;
+  })()`);
+  await snapshot();
+  faults.dataWithoutDay2 = false;
+  faults.failWorkerScript = false;
+  if (missingDay === 'the page did not run')
+    throw new Error('simak coverage: the page did not run with a day missing from its data');
+  if (missingDay === 'no Day 2 tab') throw new Error('simak coverage: the page has no Day 2 tab');
+  if (missingDay !== 0)
+    throw new Error(`simak coverage: Day 2 with no data drew ${missingDay} nodes instead of none`);
 
   // The last load is a normal one, so the page's own controls are what the final compilation
   // records: star a session, open its note, type in it, then switch tabs. The star is saved
-  // before the last Day 1 render, so that render draws the starred state.
+  // before the last Day 1 render, so that render draws the starred state. The worker and its
+  // cache go first, so this load serves the real data.js and not the broken deploy's copy.
+  await unregister();
+  await clearCaches();
   await reload(4000);
   const driven = await evaluate(`(() => {
     const first = document.querySelector('#content .session');
     if (!first) return 'no sessions on day 1';
-    first.querySelector('button.toggle').click();
+    const starBtn = first.querySelector('button.toggle');
+    if (!starBtn) return 'the first session has no star';
+    starBtn.click();
+    starBtn.click();
+    starBtn.click();
+    first.click();
+    first.click();
     first.click();
     const area = first.querySelector('textarea');
+    if (!area) return 'the first session has no note';
     area.click();
     area.value = 'A note that stays on this device';
     area.dispatchEvent(new Event('input', { bubbles: true }));
@@ -151,6 +218,8 @@ async function drive({ cdp, sessionId, sleep }) {
     return document.querySelectorAll('#content .session').length;
   })()`);
   if (driven === 'no sessions on day 1') throw new Error('simak coverage: day 1 rendered no sessions');
+  if (driven === 'the first session has no star') throw new Error('simak coverage: the first session has no star');
+  if (driven === 'the first session has no note') throw new Error('simak coverage: the first session has no note');
   await sleep(500);
 
   // A legacy card is drawn only while it still carries saved state, so give it the star the app
@@ -175,6 +244,19 @@ async function main() {
       settleMs: 2000,
       setup: drive,
       workerCoverage: true,
+      // app.js reloads the page itself once a new worker takes control, and that reload takes
+      // the handler with it. The breakpoint pauses on the reload call, where the handler has run
+      // and the page has not gone yet; the collector snapshots there and resumes, so the reload
+      // still happens.
+      breakpoints: [
+        {
+          url: `${origin}/app.js`,
+          lineNumber: fs
+            .readFileSync(path.join(DOCS, 'app.js'), 'utf8')
+            .split('\n')
+            .findIndex((line) => line.includes('location.reload()')),
+        },
+      ],
     });
 
     // The drive reloads the page (an update reloads it by itself), and V8 keeps one entry per
