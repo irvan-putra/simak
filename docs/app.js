@@ -136,11 +136,10 @@
     navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(function () { /* offline cache optional */ });
     // A new service worker (new cache name) means fresh assets are ready;
     // reload once so the page renders them instead of the old cache's copy.
-    var swReloaded = false;
-    navigator.serviceWorker.addEventListener('controllerchange', function () {
-      if (swReloaded) return;
-      swReloaded = true;
+    function reloadOnce() {
+      navigator.serviceWorker.removeEventListener('controllerchange', reloadOnce);
       location.reload();
-    });
+    }
+    navigator.serviceWorker.addEventListener('controllerchange', reloadOnce);
   }
 })();

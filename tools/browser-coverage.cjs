@@ -163,31 +163,6 @@ async function drive({ cdp, sessionId, sleep, snapshot }) {
   // call ran here, and the next reload would take it away.
   await snapshot();
 
-  // A deploy whose data lost a day the tabs still offer: Day 2 names no day, the guard in
-  // renderDay returns, and the page shows nothing rather than throwing.
-  await unregister();
-  await clearCaches();
-  faults.dataWithoutDay2 = true;
-  // No worker on this load either: a worker that claims the page reloads it, and that reload
-  // would take the guard's run with it before this pass could measure it.
-  faults.failWorkerScript = true;
-  await reload(3000);
-  const missingDay = await evaluate(`(() => {
-    if (!document.getElementById('event-line').textContent) return 'the page did not run';
-    const tab = document.querySelector('#tabs button[data-tab="day2"]');
-    if (!tab) return 'no Day 2 tab';
-    tab.click();
-    return document.getElementById('content').children.length;
-  })()`);
-  await snapshot();
-  faults.dataWithoutDay2 = false;
-  faults.failWorkerScript = false;
-  if (missingDay === 'the page did not run')
-    throw new Error('simak coverage: the page did not run with a day missing from its data');
-  if (missingDay === 'no Day 2 tab') throw new Error('simak coverage: the page has no Day 2 tab');
-  if (missingDay !== 0)
-    throw new Error(`simak coverage: Day 2 with no data drew ${missingDay} nodes instead of none`);
-
   // The last load is a normal one, so the page's own controls are what the final compilation
   // records: star a session, open its note, type in it, then switch tabs. The star is saved
   // before the last Day 1 render, so that render draws the starred state. The worker and its
@@ -232,12 +207,42 @@ async function drive({ cdp, sessionId, sleep, snapshot }) {
   await sleep(500);
 }
 
+// A deploy whose data lost a day the tabs still offer: Day 2 names no day, the guard in renderDay
+// returns, and the page shows nothing rather than throwing. It is its own run because the page
+// has to stay still to be measured: a worker that claims it reloads it, and the reload takes the
+// guard's run with it. No worker is served here, so nothing can claim the page.
+async function driveMissingDay({ cdp, sessionId, sleep }) {
+  const evaluate = (expression) =>
+    cdp
+      .send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, sessionId)
+      .then((r) => r.result.value);
+
+  const days = await evaluate('(window.SIMAK_DATA && window.SIMAK_DATA.days || []).map((d) => d.id)');
+  if (!Array.isArray(days) || days.indexOf('day2') !== -1)
+    throw new Error(`simak coverage: the missing-day run was served days ${JSON.stringify(days)}`);
+
+  const drawn = await evaluate(`(() => {
+    if (!document.getElementById('event-line').textContent) return 'the page did not run';
+    const tab = document.querySelector('#tabs button[data-tab="day2"]');
+    if (!tab) return 'no Day 2 tab';
+    tab.click();
+    return document.getElementById('content').children.length;
+  })()`);
+  if (drawn === 'the page did not run')
+    throw new Error('simak coverage: the page did not run with a day missing from its data');
+  if (drawn === 'no Day 2 tab') throw new Error('simak coverage: the page has no Day 2 tab');
+  if (drawn !== 0)
+    throw new Error(`simak coverage: Day 2 with no data drew ${drawn} nodes instead of none`);
+  await sleep(200);
+}
+
 async function main() {
   const outIndex = process.argv.indexOf('--out');
   const outFile = outIndex > -1 ? process.argv[outIndex + 1] : path.join(ROOT, 'coverage-browser.json');
   const server = await serve(DOCS);
   const origin = `http://127.0.0.1:${server.address().port}`;
   try {
+    const appLines = fs.readFileSync(path.join(DOCS, 'app.js'), 'utf8').split('\n');
     const result = await collect({
       url: `${origin}/`,
       origin,
@@ -251,19 +256,34 @@ async function main() {
       breakpoints: [
         {
           url: `${origin}/app.js`,
-          lineNumber: fs
-            .readFileSync(path.join(DOCS, 'app.js'), 'utf8')
-            .split('\n')
-            .findIndex((line) => line.includes('location.reload()')),
+          lineNumber: appLines.findIndex((line) => line.includes('location.reload()')),
         },
       ],
     });
+
+    // The missing-day deploy is measured in its own browser: the page has to stay still for the
+    // guard's run to survive, and a worker claiming it would reload it away.
+    faults.dataWithoutDay2 = true;
+    faults.failWorkerScript = true;
+    let missingDay;
+    try {
+      missingDay = await collect({
+        url: `${origin}/`,
+        origin,
+        settleMs: 1500,
+        setup: driveMissingDay,
+        workerCoverage: false,
+      });
+    } finally {
+      faults.dataWithoutDay2 = false;
+      faults.failWorkerScript = false;
+    }
 
     // The drive reloads the page (an update reloads it by itself), and V8 keeps one entry per
     // compilation of a script, so merge by file and by range: a range counts once, and it is
     // covered if any compilation ran it.
     const byFile = new Map();
-    for (const script of result.scripts) {
+    for (const script of [...result.scripts, ...missingDay.scripts]) {
       const parsed = new URL(script.url);
       if (parsed.origin !== origin) continue;
       const file = path.join(DOCS, parsed.pathname);
@@ -293,8 +313,9 @@ async function main() {
     fs.writeFileSync(outFile, JSON.stringify({ scripts: result.scripts, files }, null, 1));
     console.log(`browser coverage: ${files.length} files (page and worker), ranges ${covered}/${total}`);
     for (const f of files) console.log(`  ${f.file} ${f.covered}/${f.total}`);
-    if (result.consoleErrors.length) {
-      console.log(`  page errors: ${result.consoleErrors.slice(0, 3).join(' | ')}`);
+    const consoleErrors = [...result.consoleErrors, ...missingDay.consoleErrors];
+    if (consoleErrors.length) {
+      console.log(`  page errors: ${consoleErrors.slice(0, 3).join(' | ')}`);
     }
     if (result.workerErrors && result.workerErrors.length) {
       console.log(`  worker errors: ${result.workerErrors.join(' | ')}`);
