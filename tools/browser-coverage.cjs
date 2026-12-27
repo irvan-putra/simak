@@ -44,25 +44,27 @@ const TYPES = {
 
 // A broken deploy, set by the drive for the next pass and cleared again: an asset the
 // precache cannot fetch, or no worker script at all.
-const faults = { failPrecache: null, failWorkerScript: false, dataWithoutDay2: false };
+const faults = { failPrecache: null, failWorkerScript: false, dataWithoutDay2: false, dataWithNoDays: false };
 
 // The deployed data as it would be if a day had gone missing from it while the tabs
 // still offered it: the page's guard for a tab that names no day is real code, and
 // this is the deploy that reaches it.
-function dataWithoutDay2() {
+function brokenData(keep) {
   const window = {};
   new Function('window', fs.readFileSync(path.join(DOCS, 'data.js'), 'utf8'))(window);
   const data = window.SIMAK_DATA;
-  data.days = data.days.filter((day) => day.id !== 'day2');
+  data.days = data.days.filter(keep);
   return 'window.SIMAK_DATA = ' + JSON.stringify(data) + ';';
 }
 
 function serve(dir) {
   const server = http.createServer((req, res) => {
     const url = decodeURIComponent(req.url.split('?')[0]);
-    if (faults.dataWithoutDay2 && url === '/data.js') {
+    if ((faults.dataWithoutDay2 || faults.dataWithNoDays) && url === '/data.js') {
       res.setHeader('content-type', 'text/javascript');
-      return res.end(dataWithoutDay2());
+      return res.end(
+        faults.dataWithNoDays ? brokenData(() => false) : brokenData((day) => day.id !== 'day2')
+      );
     }
     if (faults.failWorkerScript && url === '/sw.js') {
       res.statusCode = 404;
@@ -207,11 +209,12 @@ async function drive({ cdp, sessionId, sleep, snapshot }) {
   await sleep(500);
 }
 
-// A deploy whose data lost a day the tabs still offer: Day 2 names no day, the guard in renderDay
-// returns, and the page shows nothing rather than throwing. It is its own run because the page
-// has to stay still to be measured: a worker that claims it reloads it, and the reload takes the
-// guard's run with it. No worker is served here, so nothing can claim the page.
-async function driveMissingDay({ cdp, sessionId, sleep }) {
+// Two broken deploys of the data: one that lost Day 2, and one that lost the whole schedule. The
+// tabs are drawn from the data, so the first draws Day 1 and Guide and never offers Day 2, and the
+// second draws Guide alone and shows it. It is its own run because the page has to stay still to be
+// measured: a worker that claims it reloads it, and the reload takes the run with it. No worker is
+// served here, so nothing can claim the page.
+async function driveMissingDay({ cdp, sessionId, sleep, snapshot }) {
   const evaluate = (expression) =>
     cdp
       .send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, sessionId)
@@ -223,17 +226,32 @@ async function driveMissingDay({ cdp, sessionId, sleep }) {
 
   const drawn = await evaluate(`(() => {
     if (!document.getElementById('event-line').textContent) return 'the page did not run';
-    const tab = document.querySelector('#tabs button[data-tab="day2"]');
-    if (!tab) return 'no Day 2 tab';
-    tab.click();
-    return document.getElementById('content').children.length;
+    const tabs = [...document.querySelectorAll('#tabs button')].map((b) => b.dataset.tab);
+    if (tabs.join(',') !== 'day1,guide') return 'tabs ' + tabs.join(',');
+    if (document.getElementById('content').children.length === 0) return 'day 1 drew nothing';
+    return 'only the days the schedule has';
   })()`);
   if (drawn === 'the page did not run')
     throw new Error('simak coverage: the page did not run with a day missing from its data');
-  if (drawn === 'no Day 2 tab') throw new Error('simak coverage: the page has no Day 2 tab');
-  if (drawn !== 0)
-    throw new Error(`simak coverage: Day 2 with no data drew ${drawn} nodes instead of none`);
+  if (drawn !== 'only the days the schedule has')
+    throw new Error(`simak coverage: with a day missing from the data, ${JSON.stringify(drawn)}`);
   await sleep(200);
+
+  // The schedule with no days at all: there is no day tab left to open, and the Guide is what the
+  // page starts on.
+  await snapshot();
+  faults.dataWithoutDay2 = false;
+  faults.dataWithNoDays = true;
+  await cdp.send('Page.reload', {}, sessionId).catch(() => {});
+  await sleep(2500);
+  const noDays = await evaluate(`(() => {
+    if (!document.getElementById('event-line').textContent) return 'the page did not run';
+    const tabs = [...document.querySelectorAll('#tabs button')].map((b) => b.dataset.tab);
+    if (tabs.join(',') !== 'guide') return 'tabs ' + tabs.join(',');
+    return document.getElementById('content').textContent.trim() ? 'the guide is drawn' : 'the guide is empty';
+  })()`);
+  if (noDays !== 'the guide is drawn')
+    throw new Error(`simak coverage: with no days in the data, ${JSON.stringify(noDays)}`);
 }
 
 async function main() {

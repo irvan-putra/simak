@@ -4,7 +4,7 @@
   var data = window.SIMAK_DATA;
   var content = document.getElementById('content');
   var footer = document.getElementById('footer');
-  var tab = 'day1';
+  var tab;
 
   document.getElementById('event-line').textContent =
     data.event.name + ' · ' + data.event.dates + ' · ' + data.event.venue;
@@ -80,7 +80,6 @@
     content.innerHTML = '';
     var day = null;
     data.days.forEach(function (d) { if (d.id === dayId) day = d; });
-    if (!day) return;
     var label = document.createElement('p');
     label.style.cssText = 'color:var(--ink-soft);font-size:13px;margin:6px 4px;';
     label.textContent = day.label + ' · ' + day.date + ' (WIB)';
@@ -122,6 +121,21 @@
     });
     if (tab === 'guide') renderGuide(); else renderDay(tab);
   }
+
+  // The tabs are drawn from the data, so the page can never offer a day the schedule does not
+  // have, and the first tab is a day that exists.
+  var tabs = document.getElementById('tabs');
+  data.days.forEach(function (d) {
+    var b = document.createElement('button');
+    b.dataset.tab = d.id;
+    b.textContent = d.label;
+    tabs.appendChild(b);
+  });
+  var guideTab = document.createElement('button');
+  guideTab.dataset.tab = 'guide';
+  guideTab.textContent = 'Guide';
+  tabs.appendChild(guideTab);
+  tab = data.days.length ? data.days[0].id : 'guide';
 
   document.getElementById('tabs').addEventListener('click', function (ev) {
     if (ev.target.dataset && ev.target.dataset.tab) {

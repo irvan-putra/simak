@@ -25,7 +25,7 @@ Read the figure per file. The total is not comparable across changes: V8 records
 the functions a page entered, so a drive that reaches one more path moves every denominator in the
 run.
 
-Current figure: **app.js 46/47, data.js 2/2, sw.js 20/20** (ranges covered/total).
+Current figure: **app.js 46/47, data.js 3/3, sw.js 20/20** (ranges covered/total).
 
 ### What it drives
 
@@ -72,19 +72,28 @@ never be covered; removing the listener gives the same protection with nothing l
 
 ### The one arm that stays at zero, and why
 
-`app.js` line 83, `renderDay`'s `if (!day) return;`, reads zero while the deploy that reaches it is
-driven and the page correctly shows nothing. It is a V8 attribution artefact, not unreached code:
+`app.js` line 138, the `: 'guide'` arm of `tab = data.days.length ? data.days[0].id : 'guide';`,
+reads zero while both states are driven: the normal data (which takes the first day) and a deploy
+whose data has no days at all (which takes `'guide'`, draws the Guide alone and is asserted).
 
-- A breakpoint on that line, driven with a `data.js` that has lost Day 2, is hit:
-  `Debugger.paused` at `lineNumber: 82, columnNumber: 4` in `renderDay`, and the page's content is
-  empty afterwards.
-- In that same run, taken at the pause, the function reports `2925-3551:1 3085-3550:0
-  3085-3092:1` - the `return` block credited, the code after it not.
-- Taken at the end of the same run instead, the same function reports `3085-3092:0` with
-  `3085-3550:1`: the return block reads zero and the code after it reads one, which is the
-  opposite of what ran.
+It is a V8 block-coverage artefact, and the same one the old `renderDay` guard hit before the tabs
+were drawn from the data:
 
-So the block is entered and V8 credits it or not depending on when the coverage is taken. The
-figure is left as the harness honestly reads it rather than pausing on the line to force it.
+- In a compilation where the arm is **skipped**, V8 reports it as a separate range with count 0.
+- In a compilation where the arm is **taken**, V8 does not report that range at all: it merges the
+  arm into the enclosing statement's range, which reads 1.
+
+Merging compilations by range therefore keeps the zero from the run that skipped the arm and never
+gets a one from the run that took it. Measured on the guard that used to be here: driven with a
+`data.js` that lost Day 2, a breakpoint on the line was hit, and the function reported
+`2925-3551:2 3085-3750:1` - no separate range for the guard's body at all - while a run where the
+guard was skipped reported that body as its own range at 0.
+
+**This is why the browser figure cannot be gated at "every range covered" while the harness merges
+several page states into one report.** Any state-dependent arm has this shape: covered in the run
+that takes it, reported at zero in the run that skips it. Options, for whoever picks this up: gate
+one page state per run and report the states separately, or teach the merge that an arm reported at
+zero in one compilation and absent from a compilation that ran the same function is not evidence
+of an uncovered line. Both are changes to the figure's meaning, so neither is made here.
 
 The harness runs in CI: `.github/workflows/browser-coverage.yml`.
