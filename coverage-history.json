@@ -957,6 +957,26 @@
    "tree": "50490dd80ccbaec7743a025ef9ecc7f53ecd5e59",
    "scope": "coverage-gate",
    "source": "1190cbc6d2db26ce8ff7757b6f5fc236ed058acc"
+  },
+  {
+   "run_id": "53290699084",
+   "run_at": "2027-01-02T11:26:41Z",
+   "statements": 100.0,
+   "statements_covered": 2908,
+   "statements_total": 2908,
+   "branches": 100.0,
+   "branches_covered": 204,
+   "branches_total": 204,
+   "functions": 100.0,
+   "functions_covered": 61,
+   "functions_total": 61,
+   "lines": 100.0,
+   "lines_covered": 426,
+   "lines_total": 426,
+   "commit": "e9b231ebf5d40a5cfb29d8e263edf15c519c1f49",
+   "tree": "e5b9bb6b1b5e639c1e92c21940feeea6e93aba4e",
+   "scope": "coverage-gate",
+   "source": "1190cbc6d2db26ce8ff7757b6f5fc236ed058acc"
   }
  ]
 }
